@@ -1,6 +1,6 @@
 [package]
 name = "wasmsign2-cli"
-version = "0.2.8"
+version = "0.3.0"
 edition = "2021"
 authors = ["Frank Denis <github@pureftpd.org>"]
 description = "Command-line tool for signing and verifying WebAssembly modules, with embedded or detached signatures and OpenSSH keys"
@@ -26,7 +26,7 @@ env_logger = { version = "0.11.12", default-features = false, features = [
 regex = "1.13.2"
 ureq = "3.5.2"
 uri_encode = "1.0.5"
-wasmsign2 = { version = "0.2.8", path = "src/lib" }
+wasmsign2 = { version = "0.3.0", path = "src/lib" }
 
 [profile.dev.package]
 hmac-sha256.opt-level = 1
