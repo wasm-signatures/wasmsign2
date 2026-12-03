@@ -1,7 +1,8 @@
 pub use crate::error::*;
+use crate::signature::slh_dsa::wipe;
 use crate::signature::SignatureForHashes;
 
-use ct_codecs::{Encoder, Hex};
+use ct_codecs::{Base64, Decoder, Encoder, Hex};
 #[cfg(feature = "openssh")]
 use ssh_keys::{self, openssh};
 use std::collections::HashSet;
@@ -46,6 +47,30 @@ enum PublicKeyInner {
     Ed25519(ed25519_compact::PublicKey),
 }
 
+fn decode_pem(pem: &str, label: &str) -> Result<Vec<u8>, WSError> {
+    let (_, pem) = pem
+        .split_once(&format!("-----BEGIN {label}-----"))
+        .ok_or(WSError::InvalidKey)?;
+    let (b64, _) = pem
+        .split_once(&format!("-----END {label}-----"))
+        .ok_or(WSError::InvalidKey)?;
+    Base64::decode_to_vec(b64, Some(b"\r\n\t ")).map_err(|_| WSError::InvalidKey)
+}
+
+fn encode_pem(der: &[u8], label: &str) -> String {
+    let mut b64 = Base64::encode_to_string(der).unwrap().into_bytes();
+    // Growing the string would leave a copy of the secret key in memory.
+    let mut pem = String::with_capacity(256);
+    pem.push_str(&format!("-----BEGIN {label}-----\n"));
+    for line in b64.chunks(64) {
+        pem.extend(line.iter().map(|&c| c as char));
+        pem.push('\n');
+    }
+    pem.push_str(&format!("-----END {label}-----\n"));
+    wipe(&mut b64);
+    pem
+}
+
 /// A public key.
 #[derive(Clone, Eq, PartialEq, Hash)]
 pub struct PublicKey {
@@ -68,8 +93,7 @@ impl PublicKey {
 
     /// Deserialize a PEM-encoded public key.
     pub fn from_pem(pem: &str) -> Result<Self, WSError> {
-        let pk = ed25519_compact::PublicKey::from_pem(pem).map_err(|_| WSError::InvalidKey)?;
-        Ok(Self { inner: PublicKeyInner::Ed25519(pk), key_id: None })
+        Self::from_der(&decode_pem(pem, "PUBLIC KEY")?)
     }
 
     /// Deserialize a DER-encoded public key.
@@ -111,9 +135,7 @@ impl PublicKey {
 
     /// Serialize the public key using PEM encoding.
     pub fn to_pem(&self) -> String {
-        match &self.inner {
-            PublicKeyInner::Ed25519(pk) => pk.to_pem(),
-        }
+        encode_pem(&self.to_der(), "PUBLIC KEY")
     }
 
     /// Serialize the public key using DER encoding.
@@ -242,8 +264,10 @@ impl SecretKey {
 
     /// Deserialize a PEM-encoded secret key.
     pub fn from_pem(pem: &str) -> Result<Self, WSError> {
-        let sk = ed25519_compact::SecretKey::from_pem(pem).map_err(|_| WSError::InvalidKey)?;
-        Ok(Self { inner: SecretKeyInner::Ed25519(sk) })
+        let mut der = decode_pem(pem, "PRIVATE KEY")?;
+        let sk = Self::from_der(&der);
+        wipe(&mut der);
+        sk
     }
 
     /// Deserialize a DER-encoded secret key.
@@ -298,9 +322,10 @@ impl SecretKey {
 
     /// Serialize the secret key using PEM encoding.
     pub fn to_pem(&self) -> String {
-        match &self.inner {
-            SecretKeyInner::Ed25519(sk) => sk.to_pem(),
-        }
+        let mut der = self.to_der();
+        let pem = encode_pem(&der, "PRIVATE KEY");
+        wipe(&mut der);
+        pem
     }
 
     /// Serialize the secret key using DER encoding.
