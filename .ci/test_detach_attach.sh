@@ -8,12 +8,6 @@ setup_test_env
 
 test_header "Detach and Attach Signature Tests"
 
-if [ -z "$SAMPLE_WASM" ]; then
-    skip "No sample WASM file available"
-    print_summary
-    exit 0
-fi
-
 # Generate keys
 "$WASMSIGN2" keygen -k "${TEST_DIR}/secret.key" -K "${TEST_DIR}/public.key" >/dev/null 2>&1
 

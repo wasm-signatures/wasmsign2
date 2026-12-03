@@ -8,12 +8,6 @@ setup_test_env
 
 test_header "Show Command Tests"
 
-if [ -z "$SAMPLE_WASM" ]; then
-    skip "No sample WASM file available"
-    print_summary
-    exit 0
-fi
-
 # Generate keys and create signed module
 "$WASMSIGN2" keygen -k "${TEST_DIR}/secret.key" -K "${TEST_DIR}/public.key" >/dev/null 2>&1
 "$WASMSIGN2" sign -k "${TEST_DIR}/secret.key" -i "$SAMPLE_WASM" -o "${TEST_DIR}/signed.wasm" >/dev/null 2>&1

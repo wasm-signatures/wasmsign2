@@ -156,13 +156,8 @@ setup_test_env() {
     TEST_DIR=$(mktemp -d)
     trap 'rm -rf "$TEST_DIR"' EXIT
 
-    # Copy sample WASM file if available
-    if [ -f "${PROJECT_ROOT}/z.wasm" ]; then
-        cp "${PROJECT_ROOT}/z.wasm" "${TEST_DIR}/test.wasm"
-        SAMPLE_WASM="${TEST_DIR}/test.wasm"
-    else
-        SAMPLE_WASM=""
-    fi
+    SAMPLE_WASM="${TEST_DIR}/test.wasm"
+    cp "${PROJECT_ROOT}/.ci/sample.wasm" "$SAMPLE_WASM" || exit 1
 
     export WASMSIGN2 TEST_DIR SAMPLE_WASM PROJECT_ROOT
 }

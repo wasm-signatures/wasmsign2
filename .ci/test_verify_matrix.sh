@@ -8,12 +8,6 @@ setup_test_env
 
 test_header "Verify Matrix Tests"
 
-if [ -z "$SAMPLE_WASM" ]; then
-    skip "No sample WASM file available"
-    print_summary
-    exit 0
-fi
-
 # Generate multiple key pairs
 "$WASMSIGN2" keygen -k "${TEST_DIR}/key1.sk" -K "${TEST_DIR}/key1.pk" >/dev/null 2>&1
 "$WASMSIGN2" keygen -k "${TEST_DIR}/key2.sk" -K "${TEST_DIR}/key2.pk" >/dev/null 2>&1
