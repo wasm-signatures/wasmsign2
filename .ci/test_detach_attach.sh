@@ -57,23 +57,7 @@ assert_file_exists "${TEST_DIR}/reattached.wasm"
 assert_success "Verify reattached module" \
     "$WASMSIGN2" verify -i "${TEST_DIR}/reattached.wasm" -K "${TEST_DIR}/public.key"
 
-# Reattached and original signed should be similar in size
-reattached_size=$(wc -c < "${TEST_DIR}/reattached.wasm" | tr -d ' ')
-
-if [ "$reattached_size" -eq "$signed_size" ]; then
-    pass "Reattached module same size as original signed"
-else
-    # They might differ slightly due to section ordering
-    diff=$((reattached_size - signed_size))
-    if [ "$diff" -lt 0 ]; then
-        diff=$((diff * -1))
-    fi
-    if [ "$diff" -lt 100 ]; then
-        pass "Reattached module approximately same size as original signed (diff: $diff bytes)"
-    else
-        fail "Reattached module significantly different size from original signed"
-    fi
-fi
+assert_files_equal "${TEST_DIR}/signed.wasm" "${TEST_DIR}/reattached.wasm"
 
 # Test signing directly to detached signature
 assert_success "Sign with detached signature output" \
