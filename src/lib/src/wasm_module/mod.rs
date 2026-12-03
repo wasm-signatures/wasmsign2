@@ -268,9 +268,7 @@ impl Section {
             return Ok(Section::Standard(StandardSection::new(id, payload)));
         }
         let mut reader = io::Cursor::new(payload);
-        let name_len = varint::get32(&mut reader)? as usize;
-        let mut name_bytes = vec![0u8; name_len];
-        reader.read_exact(&mut name_bytes)?;
+        let name_bytes = varint::get_slice(&mut reader)?;
         let name = str::from_utf8(&name_bytes)?.to_string();
         let mut payload = Vec::new();
         reader.read_to_end(&mut payload)?;
@@ -284,9 +282,7 @@ impl Section {
             Err(WSError::Eof) => return Ok(None),
             Err(e) => return Err(e),
         };
-        let len = varint::get32(reader)? as usize;
-        let mut payload = vec![0u8; len];
-        reader.read_exact(&mut payload)?;
+        let payload = varint::get_slice(reader)?;
         let section = Section::new(id, payload)?;
         Ok(Some(section))
     }

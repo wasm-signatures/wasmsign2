@@ -52,8 +52,10 @@ pub fn put_slice(writer: &mut impl Write, bytes: impl AsRef<[u8]>) -> Result<(),
 }
 
 pub fn get_slice(reader: &mut impl Read) -> Result<Vec<u8>, WSError> {
-    let len = get32(reader)? as _;
-    let mut bytes = vec![0u8; len];
-    reader.read_exact(&mut bytes)?;
+    let len = get32(reader)?;
+    let mut bytes = vec![];
+    if reader.take(len.into()).read_to_end(&mut bytes)? != len as usize {
+        return Err(WSError::Eof);
+    }
     Ok(bytes)
 }
