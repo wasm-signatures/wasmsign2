@@ -29,6 +29,9 @@ ureq = "3.5.2"
 uri_encode = "1.0.5"
 wasmsign2 = { version = "0.2.8", path = "src/lib" }
 
+[profile.dev.package]
+hmac-sha256.opt-level = 1
+
 [profile.release]
 codegen-units = 1
 incremental = false
