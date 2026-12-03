@@ -92,8 +92,9 @@ The `-v` switch prints additional details about signature data.
 ## Creating a key pair
 
 ```text
-wasmsign2 keygen --public-key <public_key_file> --secret-key <secret_key_file>
+wasmsign2 keygen [OPTIONS] --public-key <public_key_file> --secret-key <secret_key_file>
 
+-a, --algorithm <algorithm>           Signature algorithm (slh-dsa-sha2-128s or ed25519) [default: ed25519]
 -K, --public-key <public_key_file>    Public key file
 -k, --secret-key <secret_key_file>    Secret key file
 ```

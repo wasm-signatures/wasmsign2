@@ -48,6 +48,20 @@ impl fmt::Display for SignatureAlgorithm {
     }
 }
 
+impl str::FromStr for SignatureAlgorithm {
+    type Err = WSError;
+
+    fn from_str(s: &str) -> Result<Self, WSError> {
+        match s.to_ascii_lowercase().as_str() {
+            "ed25519" => Ok(SignatureAlgorithm::Ed25519),
+            "slh-dsa-sha2-128s" | "slh_dsa_sha2_128s" => Ok(SignatureAlgorithm::SlhDsaSha2_128s),
+            _ => Err(WSError::UsageError(
+                "Unknown algorithm, use slh-dsa-sha2-128s or ed25519",
+            )),
+        }
+    }
+}
+
 #[derive(Clone, Eq, PartialEq, Hash)]
 enum PublicKeyInner {
     Ed25519(ed25519_compact::PublicKey),

@@ -27,6 +27,14 @@ fn start() -> Result<(), WSError> {
             Command::new("keygen")
                 .about("Generate a new key pair")
                 .arg(
+                    Arg::new("algorithm")
+                        .value_name("algorithm")
+                        .long("algorithm")
+                        .short('a')
+                        .default_value("ed25519")
+                        .help("Signature algorithm (slh-dsa-sha2-128s or ed25519)"),
+                )
+                .arg(
                     Arg::new("secret_key")
                         .value_name("secret_key_file")
                         .long("secret-key")
@@ -311,7 +319,11 @@ fn start() -> Result<(), WSError> {
         let module = Module::deserialize_from_file(input_file)?;
         module.show(verbose)?;
     } else if let Some(matches) = matches.subcommand_matches("keygen") {
-        let kp = KeyPair::generate(SignatureAlgorithm::Ed25519);
+        let algorithm = matches
+            .get_one::<String>("algorithm")
+            .ok_or(WSError::UsageError("Missing algorithm"))?
+            .parse::<SignatureAlgorithm>()?;
+        let kp = KeyPair::generate(algorithm);
         let sk_file = matches
             .get_one::<String>("secret_key")
             .ok_or(WSError::UsageError("Missing secret key file"))?
