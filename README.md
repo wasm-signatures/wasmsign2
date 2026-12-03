@@ -101,7 +101,7 @@ wasmsign2 keygen --public-key <public_key_file> --secret-key <secret_key_file>
 Example:
 
 ```sh
-wasmsign2 keygen --public-key key.public --secret-key key.secret
+wasmsign2 keygen --public-key public.key --secret-key secret.key
 ```
 
 ## Signing a WebAssembly module
@@ -170,7 +170,7 @@ The optional `-s/--split` parameter is documented in the "partial verification" 
 Example:
 
 ```sh
-wasmsign2 verify_matrix -i z2.wasm -K public.key -K public.key2
+wasmsign2 verify_matrix -i z2.wasm -K public.key public.key2
 ```
 
 ## Detaching a signature from a module
@@ -206,7 +206,7 @@ The command embeds a detached signature into a module.
 Example:
 
 ```sh
-wasmsign2 attach -i z2.wasm -o z3.wasm -S signature
+wasmsign2 attach -i z3.wasm -o z4.wasm -S signature
 ```
 
 ## Partial verification
@@ -232,19 +232,20 @@ This command can be repeated, to add new cutting points to a module that was alr
 Example:
 
 ```sh
-wasmsign2 split -i z2.wasm -o z3.wasm -s '^.debug_'
+wasmsign2 split -i z.wasm -o z2.wasm -s '^[.]debug_'
+wasmsign2 sign -i z2.wasm -o z3.wasm -k secret.key
 ```
 
-The above command makes it possible to verify only the custom sections whose name starts with `.debug_`, even though the entire module was signed.
+The above commands make it possible to verify only the custom sections whose name starts with `.debug_`, even though the entire module was signed.
 
 In order to do partial verification, the `--split` parameter is also available in the verification commands:
 
 ```sh
-wasmsign2 verify -i z3.wasm -K public.key -s '^.debug_'
+wasmsign2 verify -i z3.wasm -K public.key -s '^[.]debug_'
 ```
 
 ```sh
-wasmsign2 verify_matrix -i z3.wasm -K public.key -K public.key2 -s '^.debug_'
+wasmsign2 verify_matrix -i z3.wasm -K public.key public.key2 -s '^[.]debug_'
 ```
 
 Partial verification accepts modules whose last sections were removed at a cutting point.
