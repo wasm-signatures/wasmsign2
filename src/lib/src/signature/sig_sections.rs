@@ -3,7 +3,6 @@ use std::io::{prelude::*, BufReader, BufWriter};
 
 use crate::error::*;
 use crate::wasm_module::*;
-use crate::ED25519_PK_ID;
 use crate::SIGNATURE_VERSION;
 use crate::SIGNATURE_WASM_MODULE_CONTENT_TYPE;
 
@@ -54,10 +53,6 @@ impl SignatureForHashes {
         let mut alg_id_buf = [0u8; 1];
         reader.read_exact(&mut alg_id_buf)?;
         let alg_id = alg_id_buf[0];
-        if alg_id != ED25519_PK_ID {
-            debug!("Unsupported algorithm: {:02x}", alg_id);
-            return Err(WSError::ParseError);
-        }
         let signature = varint::get_slice(&mut reader)?;
         Ok(Self { key_id, alg_id, signature })
     }
