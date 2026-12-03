@@ -67,7 +67,7 @@ impl PublicKeySet {
         let signed_hashes_set = signature_data.signed_hashes_set;
         let mut valid_hashes_for_pks = HashMap::new();
         for pk in &self.pks {
-            let valid_hashes = pk.valid_hashes_for_pk(&signed_hashes_set)?;
+            let valid_hashes = pk.valid_hashes_for_pk(&signed_hashes_set);
             if !valid_hashes.all.is_empty() {
                 valid_hashes_for_pks.insert(pk, valid_hashes);
             }

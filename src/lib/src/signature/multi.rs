@@ -95,7 +95,8 @@ impl SecretKey {
         debug!("* Adding signature:\n");
 
         debug!(
-            "sig = Ed25519(sk, \"{}\" ‖ {:02x} ‖ {:02x} ‖ {:02x} ‖ {})\n",
+            "sig = {}(sk, \"{}\" ‖ {:02x} ‖ {:02x} ‖ {:02x} ‖ {})\n",
+            sk.algorithm(),
             SIGNATURE_WASM_DOMAIN,
             SIGNATURE_VERSION,
             SIGNATURE_WASM_MODULE_CONTENT_TYPE,
@@ -103,15 +104,9 @@ impl SecretKey {
             Hex::encode_to_string(&msg[SIGNATURE_WASM_DOMAIN.len() + 3..]).unwrap()
         );
 
-        let signature = sk.sk.sign(msg, None).to_vec();
+        let signature_for_hashes = sk.sign_message(&msg, key_id)?;
 
-        debug!("    = {}\n\n", Hex::encode_to_string(&signature).unwrap());
-
-        let signature_for_hashes = SignatureForHashes {
-            key_id: key_id.cloned(),
-            alg_id: ED25519_PK_ID,
-            signature,
-        };
+        debug!("    = {}\n\n", Hex::encode_to_string(&signature_for_hashes.signature).unwrap());
 
         let mut signed_hashes_set = if let Some(prev) = &previous_signature_data {
             if prev.specification_version != SIGNATURE_VERSION
@@ -244,7 +239,7 @@ impl PublicKey {
         }
 
         let signed_hashes_set = signature_data.signed_hashes_set;
-        let valid_hashes = self.valid_hashes_for_pk(&signed_hashes_set)?;
+        let valid_hashes = self.valid_hashes_for_pk(&signed_hashes_set);
         if valid_hashes.all.is_empty() {
             debug!("No valid signatures");
             return Err(WSError::VerificationFailed);
@@ -294,7 +289,7 @@ impl PublicKey {
     pub(crate) fn valid_hashes_for_pk<'t>(
         &self,
         signed_hashes_set: &'t [SignedHashes],
-    ) -> Result<ValidHashes<'t>, WSError> {
+    ) -> ValidHashes<'t> {
         let mut valid_hashes = ValidHashes::default();
         for signed_section_sequence in signed_hashes_set {
             let mut msg: Vec<u8> = vec![];
@@ -314,15 +309,14 @@ impl PublicKey {
                         continue;
                     }
                 }
-                let sig = ed25519_compact::Signature::from_slice(&signature.signature)?;
-                if self.pk.verify(&msg, &sig).is_err() {
+                if !self.is_valid_signature(&msg, signature) {
                     continue;
                 }
-                debug!("Hash signature is valid for key [{}]", Hex::encode_to_string(*self.pk).unwrap());
+                debug!("Hash signature is valid for key [{}]", Hex::encode_to_string(self.raw_bytes()).unwrap());
                 valid_hashes.all.extend(hashes);
                 valid_hashes.entire_module.extend(hashes.last());
             }
         }
-        Ok(valid_hashes)
+        valid_hashes
     }
 }

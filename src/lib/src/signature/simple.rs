@@ -34,13 +34,7 @@ impl SecretKey {
         ]);
         msg.extend_from_slice(&h);
 
-        let signature = self.sk.sign(msg, None).to_vec();
-
-        let signature_for_hashes = SignatureForHashes {
-            key_id: key_id.cloned(),
-            alg_id: ED25519_PK_ID,
-            signature,
-        };
+        let signature_for_hashes = self.sign_message(&msg, key_id)?;
         let signed_hashes_set = vec![SignedHashes {
             hashes: vec![h],
             signatures: vec![signature_for_hashes],
@@ -107,7 +101,7 @@ impl PublicKey {
         }
 
         let signed_hashes_set = signature_data.signed_hashes_set;
-        let valid_hashes = self.valid_hashes_for_pk(&signed_hashes_set)?;
+        let valid_hashes = self.valid_hashes_for_pk(&signed_hashes_set);
         if valid_hashes.entire_module.is_empty() {
             debug!("No valid signatures");
             return Err(WSError::VerificationFailed);
@@ -179,10 +173,9 @@ impl PublicKeySet {
         let signed_hashes_set = signature_data.signed_hashes_set;
         let mut valid_hashes_for_pks: HashMap<&PublicKey, ValidHashes> = HashMap::new();
         for pk in &self.pks {
-            if let Ok(valid_hashes) = pk.valid_hashes_for_pk(&signed_hashes_set) {
-                if !valid_hashes.entire_module.is_empty() {
-                    valid_hashes_for_pks.insert(pk, valid_hashes);
-                }
+            let valid_hashes = pk.valid_hashes_for_pk(&signed_hashes_set);
+            if !valid_hashes.entire_module.is_empty() {
+                valid_hashes_for_pks.insert(pk, valid_hashes);
             }
         }
         if valid_hashes_for_pks.is_empty() {

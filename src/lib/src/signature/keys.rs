@@ -1,68 +1,119 @@
 pub use crate::error::*;
+use crate::signature::SignatureForHashes;
 
 use ct_codecs::{Encoder, Hex};
 #[cfg(feature = "openssh")]
 use ssh_keys::{self, openssh};
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{self, prelude::*};
+use std::io::prelude::*;
 use std::path::Path;
 use std::{fmt, str};
 
 pub(crate) const ED25519_PK_ID: u8 = 0x01;
 pub(crate) const ED25519_SK_ID: u8 = 0x81;
 
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub enum SignatureAlgorithm {
+    Ed25519,
+}
+
+impl SignatureAlgorithm {
+    pub fn alg_id(self) -> u8 {
+        match self {
+            SignatureAlgorithm::Ed25519 => ED25519_PK_ID,
+        }
+    }
+}
+
+impl fmt::Display for SignatureAlgorithm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SignatureAlgorithm::Ed25519 => write!(f, "Ed25519"),
+        }
+    }
+}
+
+#[derive(Clone, Eq, PartialEq, Hash)]
+enum PublicKeyInner {
+    Ed25519(ed25519_compact::PublicKey),
+}
+
 /// A public key.
 #[derive(Clone, Eq, PartialEq, Hash)]
 pub struct PublicKey {
-    pub pk: ed25519_compact::PublicKey,
+    inner: PublicKeyInner,
     pub key_id: Option<Vec<u8>>,
 }
 
 impl PublicKey {
     /// Create a public key from raw bytes.
     pub fn from_bytes(pk: &[u8]) -> Result<Self, WSError> {
-        let mut reader = io::Cursor::new(pk);
-        let mut id = [0u8];
-        reader.read_exact(&mut id)?;
-        if id[0] != ED25519_PK_ID {
-            return Err(WSError::UnsupportedKeyType);
-        }
-        let mut bytes = vec![];
-        reader.read_to_end(&mut bytes)?;
-        Ok(Self {
-            pk: ed25519_compact::PublicKey::from_slice(&bytes)?,
-            key_id: None,
-        })
+        let (id, bytes) = pk.split_first().ok_or(WSError::InvalidKey)?;
+        let inner = match *id {
+            ED25519_PK_ID => PublicKeyInner::Ed25519(
+                ed25519_compact::PublicKey::from_slice(bytes).map_err(|_| WSError::InvalidKey)?,
+            ),
+            _ => return Err(WSError::UnsupportedKeyType),
+        };
+        Ok(Self { inner, key_id: None })
     }
 
     /// Deserialize a PEM-encoded public key.
     pub fn from_pem(pem: &str) -> Result<Self, WSError> {
-        let pk = ed25519_compact::PublicKey::from_pem(pem)?;
-        Ok(Self { pk, key_id: None })
+        let pk = ed25519_compact::PublicKey::from_pem(pem).map_err(|_| WSError::InvalidKey)?;
+        Ok(Self { inner: PublicKeyInner::Ed25519(pk), key_id: None })
     }
 
     /// Deserialize a DER-encoded public key.
     pub fn from_der(der: &[u8]) -> Result<Self, WSError> {
-        let pk = ed25519_compact::PublicKey::from_der(der)?;
-        Ok(Self { pk, key_id: None })
+        let pk = ed25519_compact::PublicKey::from_der(der).map_err(|_| WSError::InvalidKey)?;
+        Ok(Self { inner: PublicKeyInner::Ed25519(pk), key_id: None })
     }
 
     /// Return the public key as raw bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut bytes = vec![ED25519_PK_ID];
-        bytes.extend_from_slice(self.pk.as_ref());
+        let mut bytes = vec![self.algorithm().alg_id()];
+        bytes.extend_from_slice(self.raw_bytes());
         bytes
+    }
+
+    pub fn algorithm(&self) -> SignatureAlgorithm {
+        match &self.inner {
+            PublicKeyInner::Ed25519(_) => SignatureAlgorithm::Ed25519,
+        }
+    }
+
+    /// Return the key without its algorithm identifier.
+    pub fn raw_bytes(&self) -> &[u8] {
+        match &self.inner {
+            PublicKeyInner::Ed25519(pk) => &pk[..],
+        }
+    }
+
+    /// This does not check the key identifier.
+    pub(crate) fn is_valid_signature(&self, msg: &[u8], signature: &SignatureForHashes) -> bool {
+        if signature.alg_id != self.algorithm().alg_id() {
+            return false;
+        }
+        match &self.inner {
+            PublicKeyInner::Ed25519(pk) => ed25519_compact::Signature::from_slice(&signature.signature)
+                .is_ok_and(|sig| pk.verify(msg, &sig).is_ok()),
+        }
     }
 
     /// Serialize the public key using PEM encoding.
     pub fn to_pem(&self) -> String {
-        self.pk.to_pem()
+        match &self.inner {
+            PublicKeyInner::Ed25519(pk) => pk.to_pem(),
+        }
     }
 
     /// Serialize the public key using DER encoding.
     pub fn to_der(&self) -> Vec<u8> {
-        self.pk.to_der()
+        match &self.inner {
+            PublicKeyInner::Ed25519(pk) => pk.to_der(),
+        }
     }
 
     /// Read public key from a file.
@@ -140,7 +191,7 @@ impl PublicKey {
     /// Compute a deterministic key identifier for this public key, if it doesn't already have one.
     pub fn attach_default_key_id(mut self) -> Self {
         if self.key_id.is_none() {
-            self.key_id = Some(hmac_sha256::HMAC::mac(b"key_id", self.pk.as_ref())[0..12].to_vec());
+            self.key_id = Some(hmac_sha256::HMAC::mac(b"key_id", self.raw_bytes())[0..12].to_vec());
         }
         self
     }
@@ -151,62 +202,105 @@ impl fmt::Debug for PublicKey {
         write!(
             f,
             "PublicKey {{ [{}] - key_id: {:?} }}",
-            Hex::encode_to_string(self.pk.as_ref()).unwrap(),
+            Hex::encode_to_string(self.raw_bytes()).unwrap(),
             self.key_id()
                 .map(|key_id| format!("[{}]", Hex::encode_to_string(key_id).unwrap()))
         )
     }
 }
 
+#[derive(Clone, Eq, PartialEq, Hash)]
+enum SecretKeyInner {
+    Ed25519(ed25519_compact::SecretKey),
+}
+
 /// A secret key.
 #[derive(Clone, Eq, PartialEq, Hash)]
 pub struct SecretKey {
-    pub sk: ed25519_compact::SecretKey,
+    inner: SecretKeyInner,
 }
 
 impl SecretKey {
     /// Create a secret key from raw bytes.
     pub fn from_bytes(sk: &[u8]) -> Result<Self, WSError> {
-        let mut reader = io::Cursor::new(sk);
-        let mut id = [0u8];
-        reader.read_exact(&mut id)?;
-        if id[0] != ED25519_SK_ID {
-            return Err(WSError::UnsupportedKeyType);
-        }
-        let mut bytes = vec![];
-        reader.read_to_end(&mut bytes)?;
-        Ok(Self {
-            sk: ed25519_compact::SecretKey::from_slice(&bytes)?,
-        })
+        let (id, bytes) = sk.split_first().ok_or(WSError::InvalidKey)?;
+        let inner = match *id {
+            ED25519_SK_ID => SecretKeyInner::Ed25519(
+                ed25519_compact::SecretKey::from_slice(bytes).map_err(|_| WSError::InvalidKey)?,
+            ),
+            _ => return Err(WSError::UnsupportedKeyType),
+        };
+        Ok(Self { inner })
     }
 
     /// Deserialize a PEM-encoded secret key.
     pub fn from_pem(pem: &str) -> Result<Self, WSError> {
-        let sk = ed25519_compact::SecretKey::from_pem(pem)?;
-        Ok(Self { sk })
+        let sk = ed25519_compact::SecretKey::from_pem(pem).map_err(|_| WSError::InvalidKey)?;
+        Ok(Self { inner: SecretKeyInner::Ed25519(sk) })
     }
 
     /// Deserialize a DER-encoded secret key.
     pub fn from_der(der: &[u8]) -> Result<Self, WSError> {
-        let sk = ed25519_compact::SecretKey::from_der(der)?;
-        Ok(Self { sk })
+        let sk = ed25519_compact::SecretKey::from_der(der).map_err(|_| WSError::InvalidKey)?;
+        Ok(Self { inner: SecretKeyInner::Ed25519(sk) })
     }
 
     /// Return the secret key as raw bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut bytes = vec![ED25519_SK_ID];
-        bytes.extend_from_slice(self.sk.as_ref());
+        let mut bytes = vec![match &self.inner {
+            SecretKeyInner::Ed25519(_) => ED25519_SK_ID,
+        }];
+        bytes.extend_from_slice(self.raw_bytes());
         bytes
+    }
+
+    pub fn algorithm(&self) -> SignatureAlgorithm {
+        match &self.inner {
+            SecretKeyInner::Ed25519(_) => SignatureAlgorithm::Ed25519,
+        }
+    }
+
+    pub fn public_key(&self) -> PublicKey {
+        let inner = match &self.inner {
+            SecretKeyInner::Ed25519(sk) => PublicKeyInner::Ed25519(sk.public_key()),
+        };
+        PublicKey { inner, key_id: None }
+    }
+
+    /// Return the key without its algorithm identifier.
+    pub fn raw_bytes(&self) -> &[u8] {
+        match &self.inner {
+            SecretKeyInner::Ed25519(sk) => &sk[..],
+        }
+    }
+
+    pub(crate) fn sign_message(
+        &self,
+        msg: &[u8],
+        key_id: Option<&Vec<u8>>,
+    ) -> Result<SignatureForHashes, WSError> {
+        let signature = match &self.inner {
+            SecretKeyInner::Ed25519(sk) => sk.sign(msg, None).to_vec(),
+        };
+        Ok(SignatureForHashes {
+            key_id: key_id.cloned(),
+            alg_id: self.algorithm().alg_id(),
+            signature,
+        })
     }
 
     /// Serialize the secret key using PEM encoding.
     pub fn to_pem(&self) -> String {
-        self.sk.to_pem()
+        match &self.inner {
+            SecretKeyInner::Ed25519(sk) => sk.to_pem(),
+        }
     }
 
     /// Serialize the secret key using DER encoding.
     pub fn to_der(&self) -> Vec<u8> {
-        self.sk.to_der()
+        match &self.inner {
+            SecretKeyInner::Ed25519(sk) => sk.to_der(),
+        }
     }
 
     /// Read a secret key from a file.
@@ -279,7 +373,7 @@ impl fmt::Debug for SecretKey {
         write!(
             f,
             "SecretKey {{ [{}] }}",
-            Hex::encode_to_string(self.sk.as_ref()).unwrap(),
+            Hex::encode_to_string(self.raw_bytes()).unwrap(),
         )
     }
 }
@@ -296,14 +390,9 @@ pub struct KeyPair {
 impl KeyPair {
     /// Generate a new key pair.
     pub fn generate() -> Self {
-        let kp = ed25519_compact::KeyPair::from_seed(ed25519_compact::Seed::generate());
-        KeyPair {
-            pk: PublicKey {
-                pk: kp.pk,
-                key_id: None,
-            },
-            sk: SecretKey { sk: kp.sk },
-        }
+        let inner = SecretKeyInner::Ed25519(ed25519_compact::KeyPair::generate().sk);
+        let sk = SecretKey { inner };
+        KeyPair { pk: sk.public_key(), sk }
     }
 }
 

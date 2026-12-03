@@ -16,8 +16,8 @@ pub enum WSError {
     #[error("UTF-8 error")]
     UTF8Error(#[from] std::str::Utf8Error),
 
-    #[error("Ed25519 signature function error")]
-    CryptoError(#[from] ed25519_compact::Error),
+    #[error("The key is invalid or damaged")]
+    InvalidKey,
 
     #[error("Unsupported module type")]
     UnsupportedModuleType,
