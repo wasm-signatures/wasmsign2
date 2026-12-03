@@ -33,18 +33,8 @@ assert_output_contains "Matrix output shows valid keys" "Valid public keys" \
     "$WASMSIGN2" verify_matrix -i "${TEST_DIR}/signed2.wasm" \
     -K "${TEST_DIR}/key1.pk" "${TEST_DIR}/key2.pk" "${TEST_DIR}/key3.pk"
 
-# Test verify_matrix with only non-signer keys
-output=$("$WASMSIGN2" verify_matrix -i "${TEST_DIR}/signed2.wasm" -K "${TEST_DIR}/key3.pk" 2>&1)
-if echo "$output" | grep -q "No valid public keys"; then
-    pass "Matrix shows no valid keys when none match"
-else
-    # The output format might vary - just check it runs successfully
-    if echo "$output" | grep -qv "Valid"; then
-        pass "Matrix correctly handles non-signer keys"
-    else
-        fail "Matrix should indicate no valid keys for non-signer"
-    fi
-fi
+assert_failure "Matrix rejects keys that didn't sign the module" \
+    "$WASMSIGN2" verify_matrix -i "${TEST_DIR}/signed2.wasm" -K "${TEST_DIR}/key3.pk"
 
 # Test with split pattern
 "$WASMSIGN2" split -i "$SAMPLE_WASM" -o "${TEST_DIR}/split.wasm" -s "name" >/dev/null 2>&1

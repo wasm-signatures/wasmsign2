@@ -17,6 +17,9 @@ impl PublicKeySet {
     /// `detached_signature` is the detached signature of the module, if any.
     ///
     /// `predicates` is a set of predicates.
+    /// If one of them doesn't select any section, the entire module must be signed.
+    ///
+    /// The end of the module may have been removed. Use `verify()` if it has to be complete.
     ///
     /// The function returns a vector which maps every predicate to a set of public keys verifying a signature over sections matching the predicate.
     /// The vector is sorted by predicate index.
@@ -65,8 +68,8 @@ impl PublicKeySet {
         let mut valid_hashes_for_pks = HashMap::new();
         for pk in &self.pks {
             let valid_hashes = pk.valid_hashes_for_pk(&signed_hashes_set)?;
-            if !valid_hashes.is_empty() {
-                valid_hashes_for_pks.insert(pk.clone(), valid_hashes);
+            if !valid_hashes.all.is_empty() {
+                valid_hashes_for_pks.insert(pk, valid_hashes);
             }
         }
         if valid_hashes_for_pks.is_empty() {
@@ -74,12 +77,9 @@ impl PublicKeySet {
             return Err(WSError::VerificationFailed);
         }
 
-        let mut section_state_for_pks: HashMap<PublicKey, Option<bool>> = HashMap::new();
-        for pk in valid_hashes_for_pks.keys() {
-            section_state_for_pks.insert(pk.clone(), None);
-        }
-
-        let mut verify_failures: Vec<HashSet<PublicKey>> = vec![HashSet::new(); predicates.len()];
+        let signers: HashSet<&PublicKey> = valid_hashes_for_pks.keys().copied().collect();
+        let mut results = vec![signers; predicates.len()];
+        let mut signed_ranges = vec![SignedRanges::default(); predicates.len()];
 
         let mut hasher = Hash::new();
         for section in sections {
@@ -87,46 +87,24 @@ impl PublicKeySet {
             section.serialize(&mut hasher)?;
             if section.is_signature_delimiter() {
                 let h = hasher.finalize().to_vec();
-                for (pk, state) in section_state_for_pks.iter_mut() {
-                    if *state == Some(false) {
-                        *state = None;
-                        continue;
+                for (ranges, pks) in signed_ranges.iter_mut().zip(&mut results) {
+                    if ranges.end_range() {
+                        pks.retain(|pk| valid_hashes_for_pks[pk].all.contains(&h));
                     }
-                    if let Some(valid_hashes) = valid_hashes_for_pks.get(pk) {
-                        if !valid_hashes.contains(&h) {
-                            valid_hashes_for_pks.remove(pk);
-                        }
-                    }
-                    *state = None;
                 }
             } else {
                 for (idx, predicate) in predicates.iter().enumerate() {
-                    let section_must_be_signed = predicate(&section);
-                    for (pk, state) in section_state_for_pks.iter_mut() {
-                        if let Some(expected) = *state {
-                            if section_must_be_signed != expected {
-                                verify_failures[idx].insert(pk.clone());
-                            }
-                        } else {
-                            *state = Some(section_must_be_signed);
-                        }
+                    if !signed_ranges[idx].add_section(predicate(&section)) {
+                        results[idx].clear();
                     }
                 }
             }
         }
-
-        let mut results: Vec<HashSet<&PublicKey>> = Vec::new();
-        for (idx, _predicate) in predicates.iter().enumerate() {
-            let mut valid_for_predicate: HashSet<&PublicKey> = HashSet::new();
-            for pk in &self.pks {
-                if !valid_hashes_for_pks.contains_key(pk) {
-                    continue;
-                }
-                if !verify_failures[idx].contains(pk) {
-                    valid_for_predicate.insert(pk);
-                }
+        let h = hasher.finalize().to_vec();
+        for (ranges, pks) in signed_ranges.iter().zip(&mut results) {
+            if ranges.end_module() {
+                pks.retain(|pk| valid_hashes_for_pks[pk].entire_module.contains(&h));
             }
-            results.push(valid_for_predicate);
         }
 
         if results.is_empty() {

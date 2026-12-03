@@ -66,6 +66,7 @@ run_test_suite "Split Tests" "$SCRIPT_DIR/test_split.sh"
 run_test_suite "Detach/Attach Tests" "$SCRIPT_DIR/test_detach_attach.sh"
 run_test_suite "Verify Matrix Tests" "$SCRIPT_DIR/test_verify_matrix.sh"
 run_test_suite "Show Command Tests" "$SCRIPT_DIR/test_show.sh"
+run_test_suite "Tampering Tests" "$SCRIPT_DIR/test_tampering.sh"
 
 # Print overall summary
 echo "\n${BLUE}========================================${NC}"

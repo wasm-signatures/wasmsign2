@@ -163,6 +163,38 @@ impl SecretKey {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct ValidHashes<'t> {
+    pub(crate) all: HashSet<&'t Vec<u8>>,
+    /// Kept apart so that a module can't be cut short and still pass as complete.
+    pub(crate) entire_module: HashSet<&'t Vec<u8>>,
+}
+
+/// Remembers which parts of a module have to be signed.
+#[derive(Clone, Default)]
+pub(crate) struct SignedRanges {
+    current_range_is_selected: Option<bool>,
+    any_section_selected: bool,
+}
+
+impl SignedRanges {
+    /// Return `false` if the section needs a cutting point before it, but there is none.
+    pub(crate) fn add_section(&mut self, selected: bool) -> bool {
+        self.any_section_selected |= selected;
+        *self.current_range_is_selected.get_or_insert(selected) == selected
+    }
+
+    /// Return `true` if everything up to this point has to be signed.
+    pub(crate) fn end_range(&mut self) -> bool {
+        self.current_range_is_selected.take() != Some(false)
+    }
+
+    /// Return `true` if the entire module has to be signed, which is also the case when no section was selected.
+    pub(crate) fn end_module(&self) -> bool {
+        self.current_range_is_selected == Some(true) || !self.any_section_selected
+    }
+}
+
 impl PublicKey {
     /// Verify the signature of a module, or module subset.
     ///
@@ -171,6 +203,9 @@ impl PublicKey {
     /// `detached_signature` allows the caller to verify a module without an embedded signature.
     ///
     /// `predicate` should return `true` for each section that needs to be included in the signature verification.
+    /// If it never does, the entire module must be signed.
+    ///
+    /// The end of the module may have been removed. Use `verify()` if it has to be complete.
     pub fn verify_multi<P>(
         &self,
         reader: &mut impl Read,
@@ -210,43 +245,44 @@ impl PublicKey {
 
         let signed_hashes_set = signature_data.signed_hashes_set;
         let valid_hashes = self.valid_hashes_for_pk(&signed_hashes_set)?;
-        if valid_hashes.is_empty() {
+        if valid_hashes.all.is_empty() {
             debug!("No valid signatures");
             return Err(WSError::VerificationFailed);
         }
         debug!("Hashes matching the signature:");
-        for valid_hash in &valid_hashes {
+        for valid_hash in &valid_hashes.all {
             debug!("  - [{}]", Hex::encode_to_string(valid_hash).unwrap());
         }
         let mut hasher = Hash::new();
         let mut matching_section_ranges = vec![];
         debug!("Computed hashes:");
-        let mut section_sequence_must_be_signed: Option<bool> = None;
+        let mut signed_ranges = SignedRanges::default();
         for (idx, section) in sections {
             let section = section?;
             section.serialize(&mut hasher)?;
-            if section.is_signature_delimiter() {
-                if section_sequence_must_be_signed == Some(false) {
-                    section_sequence_must_be_signed = None;
-                    continue;
-                }
-                let h = hasher.finalize().to_vec();
-                debug!("  - [{}]", Hex::encode_to_string(&h).unwrap());
-                if !valid_hashes.contains(&h) {
+            if !section.is_signature_delimiter() {
+                if !signed_ranges.add_section(predicate(&section)) {
                     return Err(WSError::VerificationFailedForPredicates);
                 }
-                matching_section_ranges.push(0..=idx);
-                section_sequence_must_be_signed = None;
-            } else {
-                let section_must_be_signed = predicate(&section);
-                if let Some(expected) = section_sequence_must_be_signed {
-                    if section_must_be_signed != expected {
-                        return Err(WSError::VerificationFailedForPredicates);
-                    }
-                } else {
-                    section_sequence_must_be_signed = Some(section_must_be_signed);
-                }
+                continue;
             }
+            if !signed_ranges.end_range() {
+                continue;
+            }
+            let h = hasher.finalize().to_vec();
+            debug!("  - [{}]", Hex::encode_to_string(&h).unwrap());
+            if !valid_hashes.all.contains(&h) {
+                return Err(WSError::VerificationFailedForPredicates);
+            }
+            matching_section_ranges.push(0..=idx);
+        }
+        if signed_ranges.end_module() {
+            let h = hasher.finalize().to_vec();
+            debug!("  - [{}]", Hex::encode_to_string(&h).unwrap());
+            if !valid_hashes.entire_module.contains(&h) {
+                return Err(WSError::VerificationFailedForPredicates);
+            }
+            debug!("The entire module is signed");
         }
         debug!("Valid, signed ranges:");
         for range in &matching_section_ranges {
@@ -258,8 +294,8 @@ impl PublicKey {
     pub(crate) fn valid_hashes_for_pk<'t>(
         &self,
         signed_hashes_set: &'t [SignedHashes],
-    ) -> Result<HashSet<&'t Vec<u8>>, WSError> {
-        let mut valid_hashes = HashSet::new();
+    ) -> Result<ValidHashes<'t>, WSError> {
+        let mut valid_hashes = ValidHashes::default();
         for signed_section_sequence in signed_hashes_set {
             let mut msg: Vec<u8> = vec![];
             msg.extend_from_slice(SIGNATURE_WASM_DOMAIN.as_bytes());
@@ -283,9 +319,8 @@ impl PublicKey {
                     continue;
                 }
                 debug!("Hash signature is valid for key [{}]", Hex::encode_to_string(*self.pk).unwrap());
-                for hash in hashes {
-                    valid_hashes.insert(hash);
-                }
+                valid_hashes.all.extend(hashes);
+                valid_hashes.entire_module.extend(hashes.last());
             }
         }
         Ok(valid_hashes)

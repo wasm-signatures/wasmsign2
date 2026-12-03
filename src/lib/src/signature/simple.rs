@@ -108,7 +108,7 @@ impl PublicKey {
 
         let signed_hashes_set = signature_data.signed_hashes_set;
         let valid_hashes = self.valid_hashes_for_pk(&signed_hashes_set)?;
-        if valid_hashes.is_empty() {
+        if valid_hashes.entire_module.is_empty() {
             debug!("No valid signatures");
             return Err(WSError::VerificationFailed);
         }
@@ -124,7 +124,7 @@ impl PublicKey {
         }
         let h = hasher.finalize().to_vec();
 
-        if !valid_hashes.contains(&h) {
+        if !valid_hashes.entire_module.contains(&h) {
             return Err(WSError::VerificationFailed);
         }
         Ok(())
@@ -177,10 +177,10 @@ impl PublicKeySet {
         }
 
         let signed_hashes_set = signature_data.signed_hashes_set;
-        let mut valid_hashes_for_pks: HashMap<&PublicKey, HashSet<&Vec<u8>>> = HashMap::new();
+        let mut valid_hashes_for_pks: HashMap<&PublicKey, ValidHashes> = HashMap::new();
         for pk in &self.pks {
             if let Ok(valid_hashes) = pk.valid_hashes_for_pk(&signed_hashes_set) {
-                if !valid_hashes.is_empty() {
+                if !valid_hashes.entire_module.is_empty() {
                     valid_hashes_for_pks.insert(pk, valid_hashes);
                 }
             }
@@ -203,7 +203,7 @@ impl PublicKeySet {
 
         let mut valid_pks = HashSet::new();
         for (pk, valid_hashes) in valid_hashes_for_pks {
-            if valid_hashes.contains(&h) {
+            if valid_hashes.entire_module.contains(&h) {
                 valid_pks.insert(pk);
             }
         }

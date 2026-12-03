@@ -157,6 +157,7 @@ wasmsign2 verify_matrix [FLAGS] [OPTIONS] --input-file <input_file>
 
 -i, --input-file <input_file>              Input file
 -K, --public-keys <public_key_files>...    Public key files
+-S, --signature-file <signature_file>      Signature file
 -s, --split <regex>                        Custom section names to be verified
 -G, --from-github <from_github>            GitHub account to retrieve public keys from
 -Z, --ssh                                  Parse OpenSSH keys
@@ -245,6 +246,9 @@ wasmsign2 verify -i z3.wasm -K public.key -s '^.debug_'
 ```sh
 wasmsign2 verify_matrix -i z3.wasm -K public.key -K public.key2 -s '^.debug_'
 ```
+
+Partial verification accepts modules whose last sections were removed at a cutting point.
+To make sure that a module is complete, verify it without the `--split` parameter.
 
 ## OpenSSH keys support
 

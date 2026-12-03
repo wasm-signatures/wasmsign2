@@ -1,5 +1,5 @@
 use wasmsign2::{
-    BoxedPredicate, KeyPair, Module, PublicKey, PublicKeySet, SecretKey, Section, WSError,
+    KeyPair, Module, PublicKey, PublicKeySet, SecretKey, Section, WSError,
 };
 
 use wasmsign2::reexports::log;
@@ -272,6 +272,13 @@ fn start() -> Result<(), WSError> {
                         .help("Parse OpenSSH keys"),
                 )
                 .arg(
+                    Arg::new("signature_file")
+                        .value_name("signature_file")
+                        .long("signature-file")
+                        .short('S')
+                        .help("Signature file"),
+                )
+                .arg(
                     Arg::new("splits")
                         .long("split")
                         .short('s')
@@ -532,25 +539,24 @@ fn start() -> Result<(), WSError> {
             }
         };
         let mut reader = BufReader::new(File::open(input_file)?);
-        let predicates: Vec<BoxedPredicate> = if let Some(signed_sections_rx) = signed_sections_rx {
-            vec![Box::new(move |section| match section {
+        let valid_pks = if let Some(signed_sections_rx) = signed_sections_rx {
+            let predicate = |section: &Section| match section {
                 Section::Standard(_) => true,
                 Section::Custom(custom_section) => {
                     signed_sections_rx.is_match(custom_section.name())
                 }
-            })]
+            };
+            pks.verify_matrix(&mut reader, detached_signatures, &[predicate])?
+                .remove(0)
         } else {
-            vec![Box::new(|_| true)]
+            pks.verify(&mut reader, detached_signatures)?
         };
-        let matrix = pks.verify_matrix(&mut reader, detached_signatures, &predicates)?;
-        let valid_pks = matrix.first().ok_or(WSError::UsageError("No predicates"))?;
         if valid_pks.is_empty() {
-            println!("No valid public keys found");
-        } else {
-            println!("Valid public keys:");
-            for pk in valid_pks {
-                println!("  - {pk:x?}");
-            }
+            return Err(WSError::VerificationFailedForPredicates);
+        }
+        println!("Valid public keys:");
+        for pk in valid_pks {
+            println!("  - {pk:x?}");
         }
     } else {
         return Err(WSError::UsageError("No subcommand specified"));
