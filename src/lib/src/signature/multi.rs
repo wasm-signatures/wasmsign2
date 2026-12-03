@@ -92,6 +92,29 @@ impl SecretKey {
             msg.extend_from_slice(hash);
         }
 
+        let mut signed_hashes_set = if let Some(prev) = &previous_signature_data {
+            if prev.specification_version != SIGNATURE_VERSION
+                || prev.content_type != SIGNATURE_WASM_MODULE_CONTENT_TYPE
+                || prev.hash_function != SIGNATURE_HASH_FUNCTION
+            {
+                return Err(WSError::IncompatibleSignatureVersion);
+            }
+            prev.signed_hashes_set.clone()
+        } else {
+            vec![]
+        };
+
+        let pk = sk.public_key();
+        let already_signed = signed_hashes_set
+            .iter()
+            .filter(|signed_hashes| signed_hashes.hashes == hashes)
+            .flat_map(|signed_hashes| &signed_hashes.signatures)
+            .any(|sig| sig.key_id.as_ref() == key_id && pk.is_valid_signature(&msg, sig));
+        if already_signed {
+            debug!("A matching hash set was already signed with that key.");
+            return Err(WSError::DuplicateSignature);
+        }
+
         debug!("* Adding signature:\n");
 
         debug!(
@@ -108,28 +131,9 @@ impl SecretKey {
 
         debug!("    = {}\n\n", Hex::encode_to_string(&signature_for_hashes.signature).unwrap());
 
-        let mut signed_hashes_set = if let Some(prev) = &previous_signature_data {
-            if prev.specification_version != SIGNATURE_VERSION
-                || prev.content_type != SIGNATURE_WASM_MODULE_CONTENT_TYPE
-                || prev.hash_function != SIGNATURE_HASH_FUNCTION
-            {
-                return Err(WSError::IncompatibleSignatureVersion);
-            }
-            prev.signed_hashes_set.clone()
-        } else {
-            vec![]
-        };
-
         let mut new_hashes = true;
         for previous_signed_hashes_set in &mut signed_hashes_set {
             if previous_signed_hashes_set.hashes == hashes {
-                if previous_signed_hashes_set.signatures.iter().any(|sig| {
-                    sig.key_id == signature_for_hashes.key_id
-                        && sig.signature == signature_for_hashes.signature
-                }) {
-                    debug!("A matching hash set was already signed with that key.");
-                    return Err(WSError::DuplicateSignature);
-                }
                 debug!("A matching hash set was already signed.");
                 previous_signed_hashes_set
                     .signatures
