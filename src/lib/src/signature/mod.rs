@@ -5,7 +5,6 @@ mod matrix;
 mod multi;
 mod sig_sections;
 mod simple;
-#[allow(dead_code)]
 mod slh_dsa;
 
 pub use info::*;

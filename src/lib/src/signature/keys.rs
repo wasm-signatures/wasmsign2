@@ -1,5 +1,5 @@
 pub use crate::error::*;
-use crate::signature::slh_dsa::wipe;
+use crate::signature::slh_dsa::{self, wipe};
 use crate::signature::SignatureForHashes;
 
 use ct_codecs::{Base64, Decoder, Encoder, Hex};
@@ -13,16 +13,20 @@ use std::{fmt, str};
 
 pub(crate) const ED25519_PK_ID: u8 = 0x01;
 pub(crate) const ED25519_SK_ID: u8 = 0x81;
+pub(crate) const SLH_DSA_SHA2_128S_PK_ID: u8 = 0x02;
+pub(crate) const SLH_DSA_SHA2_128S_SK_ID: u8 = 0x82;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub enum SignatureAlgorithm {
     Ed25519,
+    SlhDsaSha2_128s,
 }
 
 impl SignatureAlgorithm {
     pub fn from_alg_id(alg_id: u8) -> Option<Self> {
         match alg_id {
             ED25519_PK_ID => Some(SignatureAlgorithm::Ed25519),
+            SLH_DSA_SHA2_128S_PK_ID => Some(SignatureAlgorithm::SlhDsaSha2_128s),
             _ => None,
         }
     }
@@ -30,6 +34,7 @@ impl SignatureAlgorithm {
     pub fn alg_id(self) -> u8 {
         match self {
             SignatureAlgorithm::Ed25519 => ED25519_PK_ID,
+            SignatureAlgorithm::SlhDsaSha2_128s => SLH_DSA_SHA2_128S_PK_ID,
         }
     }
 }
@@ -38,6 +43,7 @@ impl fmt::Display for SignatureAlgorithm {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SignatureAlgorithm::Ed25519 => write!(f, "Ed25519"),
+            SignatureAlgorithm::SlhDsaSha2_128s => write!(f, "SLH-DSA-SHA2-128s"),
         }
     }
 }
@@ -45,6 +51,7 @@ impl fmt::Display for SignatureAlgorithm {
 #[derive(Clone, Eq, PartialEq, Hash)]
 enum PublicKeyInner {
     Ed25519(ed25519_compact::PublicKey),
+    SlhDsaSha2_128s(slh_dsa::PublicKey),
 }
 
 fn decode_pem(pem: &str, label: &str) -> Result<Vec<u8>, WSError> {
@@ -86,6 +93,9 @@ impl PublicKey {
             ED25519_PK_ID => PublicKeyInner::Ed25519(
                 ed25519_compact::PublicKey::from_slice(bytes).map_err(|_| WSError::InvalidKey)?,
             ),
+            SLH_DSA_SHA2_128S_PK_ID => {
+                PublicKeyInner::SlhDsaSha2_128s(slh_dsa::PublicKey::from_slice(bytes)?)
+            }
             _ => return Err(WSError::UnsupportedKeyType),
         };
         Ok(Self { inner, key_id: None })
@@ -98,8 +108,11 @@ impl PublicKey {
 
     /// Deserialize a DER-encoded public key.
     pub fn from_der(der: &[u8]) -> Result<Self, WSError> {
-        let pk = ed25519_compact::PublicKey::from_der(der).map_err(|_| WSError::InvalidKey)?;
-        Ok(Self { inner: PublicKeyInner::Ed25519(pk), key_id: None })
+        let inner = match ed25519_compact::PublicKey::from_der(der) {
+            Ok(pk) => PublicKeyInner::Ed25519(pk),
+            Err(_) => PublicKeyInner::SlhDsaSha2_128s(slh_dsa::PublicKey::from_der(der)?),
+        };
+        Ok(Self { inner, key_id: None })
     }
 
     /// Return the public key as raw bytes.
@@ -112,6 +125,7 @@ impl PublicKey {
     pub fn algorithm(&self) -> SignatureAlgorithm {
         match &self.inner {
             PublicKeyInner::Ed25519(_) => SignatureAlgorithm::Ed25519,
+            PublicKeyInner::SlhDsaSha2_128s(_) => SignatureAlgorithm::SlhDsaSha2_128s,
         }
     }
 
@@ -119,6 +133,7 @@ impl PublicKey {
     pub fn raw_bytes(&self) -> &[u8] {
         match &self.inner {
             PublicKeyInner::Ed25519(pk) => &pk[..],
+            PublicKeyInner::SlhDsaSha2_128s(pk) => &pk.0,
         }
     }
 
@@ -130,6 +145,7 @@ impl PublicKey {
         match &self.inner {
             PublicKeyInner::Ed25519(pk) => ed25519_compact::Signature::from_slice(&signature.signature)
                 .is_ok_and(|sig| pk.verify(msg, &sig).is_ok()),
+            PublicKeyInner::SlhDsaSha2_128s(pk) => pk.verify(msg, &signature.signature),
         }
     }
 
@@ -142,6 +158,7 @@ impl PublicKey {
     pub fn to_der(&self) -> Vec<u8> {
         match &self.inner {
             PublicKeyInner::Ed25519(pk) => pk.to_der(),
+            PublicKeyInner::SlhDsaSha2_128s(pk) => pk.to_der(),
         }
     }
 
@@ -241,6 +258,7 @@ impl fmt::Debug for PublicKey {
 #[derive(Clone, Eq, PartialEq, Hash)]
 enum SecretKeyInner {
     Ed25519(ed25519_compact::SecretKey),
+    SlhDsaSha2_128s(slh_dsa::SecretKey),
 }
 
 /// A secret key.
@@ -257,6 +275,9 @@ impl SecretKey {
             ED25519_SK_ID => SecretKeyInner::Ed25519(
                 ed25519_compact::SecretKey::from_slice(bytes).map_err(|_| WSError::InvalidKey)?,
             ),
+            SLH_DSA_SHA2_128S_SK_ID => {
+                SecretKeyInner::SlhDsaSha2_128s(slh_dsa::SecretKey::from_slice(bytes)?)
+            }
             _ => return Err(WSError::UnsupportedKeyType),
         };
         Ok(Self { inner })
@@ -272,14 +293,18 @@ impl SecretKey {
 
     /// Deserialize a DER-encoded secret key.
     pub fn from_der(der: &[u8]) -> Result<Self, WSError> {
-        let sk = ed25519_compact::SecretKey::from_der(der).map_err(|_| WSError::InvalidKey)?;
-        Ok(Self { inner: SecretKeyInner::Ed25519(sk) })
+        let inner = match ed25519_compact::SecretKey::from_der(der) {
+            Ok(sk) => SecretKeyInner::Ed25519(sk),
+            Err(_) => SecretKeyInner::SlhDsaSha2_128s(slh_dsa::SecretKey::from_der(der)?),
+        };
+        Ok(Self { inner })
     }
 
     /// Return the secret key as raw bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut bytes = vec![match &self.inner {
             SecretKeyInner::Ed25519(_) => ED25519_SK_ID,
+            SecretKeyInner::SlhDsaSha2_128s(_) => SLH_DSA_SHA2_128S_SK_ID,
         }];
         bytes.extend_from_slice(self.raw_bytes());
         bytes
@@ -288,12 +313,14 @@ impl SecretKey {
     pub fn algorithm(&self) -> SignatureAlgorithm {
         match &self.inner {
             SecretKeyInner::Ed25519(_) => SignatureAlgorithm::Ed25519,
+            SecretKeyInner::SlhDsaSha2_128s(_) => SignatureAlgorithm::SlhDsaSha2_128s,
         }
     }
 
     pub fn public_key(&self) -> PublicKey {
         let inner = match &self.inner {
             SecretKeyInner::Ed25519(sk) => PublicKeyInner::Ed25519(sk.public_key()),
+            SecretKeyInner::SlhDsaSha2_128s(sk) => PublicKeyInner::SlhDsaSha2_128s(sk.public_key()),
         };
         PublicKey { inner, key_id: None }
     }
@@ -302,6 +329,7 @@ impl SecretKey {
     pub fn raw_bytes(&self) -> &[u8] {
         match &self.inner {
             SecretKeyInner::Ed25519(sk) => &sk[..],
+            SecretKeyInner::SlhDsaSha2_128s(sk) => &sk.0,
         }
     }
 
@@ -312,6 +340,7 @@ impl SecretKey {
     ) -> Result<SignatureForHashes, WSError> {
         let signature = match &self.inner {
             SecretKeyInner::Ed25519(sk) => sk.sign(msg, None).to_vec(),
+            SecretKeyInner::SlhDsaSha2_128s(sk) => sk.sign(msg)?,
         };
         Ok(SignatureForHashes {
             key_id: key_id.cloned(),
@@ -332,6 +361,7 @@ impl SecretKey {
     pub fn to_der(&self) -> Vec<u8> {
         match &self.inner {
             SecretKeyInner::Ed25519(sk) => sk.to_der(),
+            SecretKeyInner::SlhDsaSha2_128s(sk) => sk.to_der(),
         }
     }
 
@@ -421,8 +451,15 @@ pub struct KeyPair {
 
 impl KeyPair {
     /// Generate a new key pair.
-    pub fn generate() -> Self {
-        let inner = SecretKeyInner::Ed25519(ed25519_compact::KeyPair::generate().sk);
+    pub fn generate(alg: SignatureAlgorithm) -> Self {
+        let inner = match alg {
+            SignatureAlgorithm::Ed25519 => {
+                SecretKeyInner::Ed25519(ed25519_compact::KeyPair::generate().sk)
+            }
+            SignatureAlgorithm::SlhDsaSha2_128s => {
+                SecretKeyInner::SlhDsaSha2_128s(slh_dsa::SecretKey::generate())
+            }
+        };
         let sk = SecretKey { inner };
         KeyPair { pk: sk.public_key(), sk }
     }

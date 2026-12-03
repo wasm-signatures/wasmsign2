@@ -1,5 +1,5 @@
 use wasmsign2::{
-    KeyPair, Module, PublicKey, PublicKeySet, SecretKey, Section, WSError,
+    KeyPair, Module, PublicKey, PublicKeySet, SecretKey, Section, SignatureAlgorithm, WSError,
 };
 
 use wasmsign2::reexports::log;
@@ -311,7 +311,7 @@ fn start() -> Result<(), WSError> {
         let module = Module::deserialize_from_file(input_file)?;
         module.show(verbose)?;
     } else if let Some(matches) = matches.subcommand_matches("keygen") {
-        let kp = KeyPair::generate();
+        let kp = KeyPair::generate(SignatureAlgorithm::Ed25519);
         let sk_file = matches
             .get_one::<String>("secret_key")
             .ok_or(WSError::UsageError("Missing secret key file"))?

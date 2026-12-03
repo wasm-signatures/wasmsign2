@@ -1,5 +1,5 @@
 use wasmsign2::{
-    signature_info_from_detached, signature_info_from_reader, KeyPair, Module, WSError,
+    signature_info_from_detached, signature_info_from_reader, KeyPair, Module, SignatureAlgorithm, WSError,
 };
 
 fn module() -> Module {
@@ -9,7 +9,7 @@ fn module() -> Module {
 #[test]
 fn reports_every_signature() {
     let new_key = || {
-        let kp = KeyPair::generate();
+        let kp = KeyPair::generate(SignatureAlgorithm::Ed25519);
         let key_id = kp.pk.attach_default_key_id().key_id().unwrap().clone();
         (kp.sk, key_id)
     };
@@ -17,7 +17,7 @@ fn reports_every_signature() {
 
     let signed = sk1.sign(module(), Some(&id1)).unwrap();
     let (signed, _) = sk2.sign_multi(signed, Some(&id2), false, false).unwrap();
-    let (signed, _) = KeyPair::generate().sk.sign_multi(signed, None, false, false).unwrap();
+    let (signed, _) = KeyPair::generate(SignatureAlgorithm::Ed25519).sk.sign_multi(signed, None, false, false).unwrap();
 
     let mut bytes = vec![];
     signed.serialize(&mut bytes).unwrap();

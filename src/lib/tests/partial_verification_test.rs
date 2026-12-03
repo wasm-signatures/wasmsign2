@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use wasmsign2::{CustomSection, KeyPair, Module, PublicKeySet, Section, SectionId};
+use wasmsign2::{CustomSection, KeyPair, Module, PublicKeySet, Section, SectionId, SignatureAlgorithm};
 
 fn standard() -> Section {
     Section::new(SectionId::Type, vec![0]).unwrap()
@@ -15,8 +15,9 @@ fn delimiter() -> Section {
 
 #[test]
 fn only_accepts_what_was_signed() {
-    let kp = KeyPair::generate();
-    let pks = PublicKeySet::new(HashSet::from([kp.pk.clone(), KeyPair::generate().pk]));
+    let alg = SignatureAlgorithm::Ed25519;
+    let kp = KeyPair::generate(alg);
+    let pks = PublicKeySet::new(HashSet::from([kp.pk.clone(), KeyPair::generate(alg).pk]));
     let everything: fn(&Section) -> bool = |_| true;
     let predicates = [
         everything,
