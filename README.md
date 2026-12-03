@@ -12,6 +12,7 @@ A tool and library for signing WebAssembly modules.
   - [Usage](#usage)
   - [Inspecting a module](#inspecting-a-module)
   - [Creating a key pair](#creating-a-key-pair)
+  - [Signature algorithms](#signature-algorithms)
   - [Signing a WebAssembly module](#signing-a-webassembly-module)
   - [Verifying a WebAssembly module](#verifying-a-webassembly-module)
   - [Verifying a WebAssembly module against multiple public keys](#verifying-a-webassembly-module-against-multiple-public-keys)
@@ -94,7 +95,7 @@ The `-v` switch prints additional details about signature data.
 ```text
 wasmsign2 keygen [OPTIONS] --public-key <public_key_file> --secret-key <secret_key_file>
 
--a, --algorithm <algorithm>           Signature algorithm (slh-dsa-sha2-128s or ed25519) [default: ed25519]
+-a, --algorithm <algorithm>           Signature algorithm (slh-dsa-sha2-128s or ed25519) [default: slh-dsa-sha2-128s]
 -K, --public-key <public_key_file>    Public key file
 -k, --secret-key <secret_key_file>    Secret key file
 ```
@@ -104,6 +105,38 @@ Example:
 ```sh
 wasmsign2 keygen --public-key public.key --secret-key secret.key
 ```
+
+## Signature algorithms
+
+By default, keys are created for SLH-DSA-SHA2-128s ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), which is designed to resist attacks by quantum computers.
+Signatures are 7856 bytes, and signing takes a fraction of a second.
+
+Ed25519 signatures are only 64 bytes, and can also be verified by wasmsign2 0.2.8 and older.
+To use Ed25519 instead, add `-a ed25519`:
+
+```sh
+wasmsign2 keygen -a ed25519 --public-key ed25519.public --secret-key ed25519.secret
+```
+
+The other commands automatically recognize the algorithm of a key.
+
+A module can be signed with both algorithms, so that older tools can still verify it:
+
+```sh
+wasmsign2 sign -i z.wasm -o z2.wasm -k ed25519.secret
+wasmsign2 sign -i z2.wasm -o z3.wasm -k secret.key
+```
+
+An attacker who can forge Ed25519 signatures can also remove the SLH-DSA signature from the module.
+In order to be protected against quantum computers, always verify modules with the SLH-DSA key:
+
+```sh
+wasmsign2 verify -i z3.wasm -K public.key
+```
+
+Don't use `verify_matrix` with both keys for this, as it only requires one of them to be valid.
+
+Versions of wasmsign2 that don't support SLH-DSA remove these signatures when they sign a module again.
 
 ## Signing a WebAssembly module
 

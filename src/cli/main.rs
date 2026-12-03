@@ -31,7 +31,7 @@ fn start() -> Result<(), WSError> {
                         .value_name("algorithm")
                         .long("algorithm")
                         .short('a')
-                        .default_value("ed25519")
+                        .default_value("slh-dsa-sha2-128s")
                         .help("Signature algorithm (slh-dsa-sha2-128s or ed25519)"),
                 )
                 .arg(

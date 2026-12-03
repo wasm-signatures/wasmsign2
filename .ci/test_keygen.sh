@@ -15,7 +15,6 @@ assert_success "Generate key pair" \
 assert_file_exists "${TEST_DIR}/secret.key"
 assert_file_exists "${TEST_DIR}/public.key"
 
-# Check key file sizes (Ed25519 keys have specific sizes)
 sk_size=$(wc -c < "${TEST_DIR}/secret.key" | tr -d ' ')
 pk_size=$(wc -c < "${TEST_DIR}/public.key" | tr -d ' ')
 
