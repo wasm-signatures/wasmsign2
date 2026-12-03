@@ -8,6 +8,13 @@ MFICAQAwCwYJYIZIAWUDBAMUBEAfWjGD71Jvf3JWbLrpblUz75o9jxsmh25aGSOd
 FSEPvOFjV6ZMKgI8dkiJ7CCTPxfhMkbiQFp/5rm4xFhJYeYd
 -----END PRIVATE KEY-----
 ";
+const OPENSSL_SK_WITH_PK: &str = "-----BEGIN PRIVATE KEY-----
+MIGaAgEBMAsGCWCGSAFlAwQDFARAH1oxg+9Sb39yVmy66W5VM++aPY8bJoduWhkj
+nRUhD7zhY1emTCoCPHZIiewgkz8X4TJG4kBaf+a5uMRYSWHmHaAjMCEGCSqGSIb3
+DQEJFDEUHhIAdwBhAHMAbQBzAGkAZwBuADKBIQDhY1emTCoCPHZIiewgkz8X4TJG
+4kBaf+a5uMRYSWHmHQ==
+-----END PRIVATE KEY-----
+";
 const OPENSSL_PK: &str = "-----BEGIN PUBLIC KEY-----
 MDAwCwYJYIZIAWUDBAMUAyEA4WNXpkwqAjx2SInsIJM/F+EyRuJAWn/mubjEWElh
 5h0=
@@ -29,6 +36,15 @@ fn reads_and_writes_openssl_keys() {
     let sk = SecretKey::from_pem(OPENSSL_SK).unwrap();
     let pk = sk.public_key();
     assert_eq!((sk.to_pem(), pk.to_pem()), (OPENSSL_SK.into(), OPENSSL_PK.into()));
+
+    assert_eq!(SecretKey::from_pem(OPENSSL_SK_WITH_PK).unwrap(), sk);
+    let other_pk = OPENSSL_SK_WITH_PK.replace("HmHQ==", "HmHA==");
+    assert!(matches!(SecretKey::from_pem(&other_pk), Err(WSError::InvalidKey)));
+
+    let mut with_attributes = sk.to_der();
+    with_attributes[1] += 2;
+    with_attributes.extend([0xa0, 0]);
+    assert_eq!(SecretKey::from_der(&with_attributes).unwrap(), sk);
 
     for data in [sk.to_bytes(), sk.to_der(), sk.to_pem().into_bytes()] {
         assert_eq!(SecretKey::from_any(&data).unwrap(), sk);

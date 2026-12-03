@@ -83,6 +83,32 @@ fn decode_pem(pem: &str, label: &str) -> Result<Vec<u8>, WSError> {
     Base64::decode_to_vec(b64, Some(b"\r\n\t ")).map_err(|_| WSError::InvalidKey)
 }
 
+/// Return the type and content of the first element, and what comes after it.
+fn read_der(der: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let (tag, len, der) = match der {
+        [tag, len @ 0..=0x7f, der @ ..] | [tag, 0x81, len, der @ ..] => (tag, [0, *len], der),
+        [tag, 0x82, high, low, der @ ..] => (tag, [*high, *low], der),
+        _ => return None,
+    };
+    let (content, der) = der.split_at_checked(u16::from_be_bytes(len) as usize)?;
+    Some((*tag, content, der))
+}
+
+/// Other tools can add attributes and the public key after the secret key.
+fn split_secret_key_der(der: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+    let (0x30, [0x02, 0x01, 0 | 1, fields @ ..], []) = read_der(der)? else {
+        return None;
+    };
+    let (_, _, rest) = read_der(fields)?;
+    let (_, _, rest) = read_der(rest)?;
+    let fields = &fields[..fields.len() - rest.len()];
+    let sk = [&[0x30, (fields.len() + 3) as u8, 0x02, 0x01, 0x00], fields].concat();
+    match read_der(rest) {
+        Some((0xa0, _, pk)) => Some((sk, pk)),
+        _ => Some((sk, rest)),
+    }
+}
+
 fn encode_pem(der: &[u8], label: &str) -> String {
     let mut b64 = Base64::encode_to_string(der).unwrap().into_bytes();
     // Growing the string would leave a copy of the secret key in memory.
@@ -309,11 +335,17 @@ impl SecretKey {
 
     /// Deserialize a DER-encoded secret key.
     pub fn from_der(der: &[u8]) -> Result<Self, WSError> {
-        let inner = match ed25519_compact::SecretKey::from_der(der) {
-            Ok(sk) => SecretKeyInner::Ed25519(sk),
-            Err(_) => SecretKeyInner::SlhDsaSha2_128s(slh_dsa::SecretKey::from_der(der)?),
+        let (mut der, pk) = split_secret_key_der(der).ok_or(WSError::InvalidKey)?;
+        let inner = match ed25519_compact::SecretKey::from_der(&der) {
+            Ok(sk) => Ok(SecretKeyInner::Ed25519(sk)),
+            Err(_) => slh_dsa::SecretKey::from_der(&der).map(SecretKeyInner::SlhDsaSha2_128s),
         };
-        Ok(Self { inner })
+        wipe(&mut der);
+        let sk = Self { inner: inner? };
+        if !pk.is_empty() && !pk.ends_with(sk.public_key().raw_bytes()) {
+            return Err(WSError::InvalidKey);
+        }
+        Ok(sk)
     }
 
     /// Return the secret key as raw bytes.
