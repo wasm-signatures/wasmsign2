@@ -19,6 +19,9 @@ pub enum WSError {
     #[error("The key is invalid or damaged")]
     InvalidKey,
 
+    #[error("This is not an OpenSSH key. Keys created by wasmsign2, including SLH-DSA keys, must be used without --ssh")]
+    NotAnOpenSSHKey,
+
     #[error("Unsupported module type")]
     UnsupportedModuleType,
 

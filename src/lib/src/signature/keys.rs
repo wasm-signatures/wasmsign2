@@ -68,6 +68,11 @@ enum PublicKeyInner {
     SlhDsaSha2_128s(slh_dsa::PublicKey),
 }
 
+#[cfg(feature = "openssh")]
+fn read_openssh_file(file: impl AsRef<Path>) -> Result<String, WSError> {
+    String::from_utf8(std::fs::read(file)?).map_err(|_| WSError::NotAnOpenSSHKey)
+}
+
 fn decode_pem(pem: &str, label: &str) -> Result<Vec<u8>, WSError> {
     let (_, pem) = pem
         .split_once(&format!("-----BEGIN {label}-----"))
@@ -210,10 +215,7 @@ impl PublicKey {
     /// Parse a single OpenSSH public key from a file.
     #[cfg(feature = "openssh")]
     pub fn from_openssh_file(file: impl AsRef<Path>) -> Result<Self, WSError> {
-        let mut fp = File::open(file)?;
-        let mut lines = String::new();
-        fp.read_to_string(&mut lines)?;
-        Self::from_openssh(&lines)
+        Self::from_openssh(&read_openssh_file(file)?)
     }
 
     /// Try to guess the public key format.
@@ -410,10 +412,7 @@ impl SecretKey {
     /// Read an OpenSSH key from a file.
     #[cfg(feature = "openssh")]
     pub fn from_openssh_file(file: impl AsRef<Path>) -> Result<Self, WSError> {
-        let mut fp = File::open(file)?;
-        let mut lines = String::new();
-        fp.read_to_string(&mut lines)?;
-        Self::from_openssh(&lines)
+        Self::from_openssh(&read_openssh_file(file)?)
     }
 
     /// Try to guess the secret key format.
@@ -518,10 +517,7 @@ impl PublicKeySet {
     /// Parse an OpenSSH public key set from a file.
     #[cfg(feature = "openssh")]
     pub fn from_openssh_file(file: impl AsRef<Path>) -> Result<Self, WSError> {
-        let mut fp = File::open(file)?;
-        let mut lines = String::new();
-        fp.read_to_string(&mut lines)?;
-        Self::from_openssh(&lines)
+        Self::from_openssh(&read_openssh_file(file)?)
     }
 
     /// Return the number of keys in the set.
