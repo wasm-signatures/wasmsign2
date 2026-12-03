@@ -211,12 +211,20 @@ impl SectionLike for CustomSection {
                 }
                 writeln!(s, "  - signatures:").unwrap();
                 for signature in &signed_parts.signatures {
-                    let sig_hex = Hex::encode_to_string(&signature.signature).unwrap();
+                    let algorithm = match SignatureAlgorithm::from_alg_id(signature.alg_id) {
+                        Some(algorithm) => algorithm.to_string(),
+                        None => format!("unknown algorithm 0x{:02x}", signature.alg_id),
+                    };
+                    write!(s, "    - {} ({} bytes): ", algorithm, signature.signature.len()).unwrap();
+                    let mut sig_hex = Hex::encode_to_string(&signature.signature).unwrap();
+                    if sig_hex.len() > 128 {
+                        sig_hex.replace_range(128.., "...");
+                    }
                     if let Some(key_id) = &signature.key_id {
                         let key_hex = Hex::encode_to_string(key_id).unwrap();
-                        writeln!(s, "    - [{}] (key id: [{}])", sig_hex, key_hex).unwrap();
+                        writeln!(s, "[{}] (key id: [{}])", sig_hex, key_hex).unwrap();
                     } else {
-                        writeln!(s, "    - [{}] (no key id)", sig_hex).unwrap();
+                        writeln!(s, "[{}] (no key id)", sig_hex).unwrap();
                     }
                 }
             }

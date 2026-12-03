@@ -1,5 +1,6 @@
 use crate::error::*;
 use crate::signature::sig_sections::{SIGNATURE_SECTION_HEADER_NAME, SignatureData};
+use crate::signature::SignatureAlgorithm;
 use crate::wasm_module::{Module, Section};
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -11,7 +12,7 @@ use std::path::Path;
 #[derive(Debug, Clone)]
 pub struct SignatureInfo {
     key_ids: Vec<Vec<u8>>,
-    signature_count: usize,
+    algorithms: Vec<Option<SignatureAlgorithm>>,
     /// The specification version of the signature format.
     pub specification_version: u8,
     /// The content type (0x01 for WebAssembly modules).
@@ -23,20 +24,20 @@ pub struct SignatureInfo {
 impl SignatureInfo {
     fn from_signature_data(data: &SignatureData) -> Self {
         let mut key_ids = Vec::new();
-        let mut signature_count = 0;
+        let mut algorithms = Vec::new();
 
         for signed_hashes in &data.signed_hashes_set {
             for sig in &signed_hashes.signatures {
                 if let Some(key_id) = &sig.key_id {
                     key_ids.push(key_id.clone());
                 }
-                signature_count += 1;
+                algorithms.push(SignatureAlgorithm::from_alg_id(sig.alg_id));
             }
         }
 
         SignatureInfo {
             key_ids,
-            signature_count,
+            algorithms,
             specification_version: data.specification_version,
             content_type: data.content_type,
             hash_function: data.hash_function,
@@ -51,14 +52,19 @@ impl SignatureInfo {
         &self.key_ids
     }
 
+    /// Returns the algorithm of every signature, or `None` if it is not supported.
+    pub fn algorithms(&self) -> &[Option<SignatureAlgorithm>] {
+        &self.algorithms
+    }
+
     /// Returns the total number of signatures (with or without key IDs).
     pub fn signature_count(&self) -> usize {
-        self.signature_count
+        self.algorithms.len()
     }
 
     /// Returns true if the module has at least one signature.
     pub fn is_signed(&self) -> bool {
-        self.signature_count > 0
+        !self.algorithms.is_empty()
     }
 }
 

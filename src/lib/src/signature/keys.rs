@@ -19,6 +19,13 @@ pub enum SignatureAlgorithm {
 }
 
 impl SignatureAlgorithm {
+    pub fn from_alg_id(alg_id: u8) -> Option<Self> {
+        match alg_id {
+            ED25519_PK_ID => Some(SignatureAlgorithm::Ed25519),
+            _ => None,
+        }
+    }
+
     pub fn alg_id(self) -> u8 {
         match self {
             SignatureAlgorithm::Ed25519 => ED25519_PK_ID,
