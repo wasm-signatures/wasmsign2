@@ -65,6 +65,12 @@ impl SignatureForHashes {
 
 impl SignedHashes {
     pub fn serialize(&self) -> Result<Vec<u8>, WSError> {
+        if self.hashes.len() > MAX_HASHES {
+            return Err(WSError::TooManyHashes(MAX_HASHES));
+        }
+        if self.signatures.len() > MAX_SIGNATURES {
+            return Err(WSError::TooManySignatures(MAX_SIGNATURES));
+        }
         let mut writer = BufWriter::new(Vec::new());
         varint::put(&mut writer, self.hashes.len() as _)?;
         for hash in &self.hashes {
