@@ -6,7 +6,7 @@
 
 A tool and library for signing WebAssembly modules.
 
-- [!Wasmsign2](#)
+- [](#)
   - [WASM signatures](#wasm-signatures)
   - [Installation](#installation)
   - [Usage](#usage)
@@ -109,10 +109,10 @@ wasmsign2 keygen --public-key public.key --secret-key secret.key
 ## Signature algorithms
 
 By default, keys are created for SLH-DSA-SHA2-128s ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), which is designed to resist attacks by quantum computers.
-Signatures are 7856 bytes, and signing takes a fraction of a second.
 
-Ed25519 signatures are only 64 bytes, and can also be verified by wasmsign2 0.2.8 and older.
-To use Ed25519 instead, add `-a ed25519`:
+Ed25519 signatures can also be verified by wasmsign2 0.2.8 and older.
+
+To create a key pair for traditional Ed25519 signatures, add `-a ed25519`:
 
 ```sh
 wasmsign2 keygen -a ed25519 --public-key ed25519.public --secret-key ed25519.secret
