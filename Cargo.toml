@@ -21,11 +21,11 @@ clap = { version = "4.6.10", default-features = false, features = [
     "cargo",
     "wrap_help",
 ] }
-env_logger = { version = "0.11.12", default-features = false, features = [
+env_logger = { version = "0.11.13", default-features = false, features = [
     "humantime",
 ] }
 regex = "1.13.2"
-ureq = "3.5.2"
+ureq = "3.6.0"
 uri_encode = "1.0.5"
 wasmsign2 = { version = "0.3.0", path = "src/lib" }
 

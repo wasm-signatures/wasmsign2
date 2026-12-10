@@ -15,7 +15,7 @@ include = ["/src/**/*.rs"]
 [dependencies]
 ct-codecs = "1.1.8"
 ed25519-compact = { version = "2.6.1", features = ["pem"] }
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 hmac-sha256 = "1.1.15"
 log = "0.4.35"
 ssh-keys = { version = "0.1.4", optional = true }
