@@ -10,6 +10,7 @@ license = "MIT"
 homepage = "https://github.com/wasm-signatures/design"
 repository = "https://github.com/wasm-signatures/wasmsign2"
 categories = ["cryptography", "wasm"]
+include = ["/src/**/*.rs"]
 
 [dependencies]
 ct-codecs = "1.1.8"

@@ -9,6 +9,7 @@ keywords = ["wasm", "webassembly", "signature", "signing", "verification"]
 license = "MIT"
 repository = "https://github.com/wasm-signatures/wasmsign2"
 categories = ["cryptography", "wasm"]
+include = ["/src/lib.rs", "/src/cli/**/*.rs", "/README.md"]
 
 [[bin]]
 name = "wasmsign2"
