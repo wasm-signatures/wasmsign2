@@ -1,6 +1,6 @@
 [package]
 name = "wasmsign2"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 authors = ["Frank Denis <github@pureftpd.org>"]
 description = "WebAssembly module signing and signature verification with embedded or detached signatures and OpenSSH keys"
